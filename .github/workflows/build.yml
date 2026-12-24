@@ -1,0 +1,90 @@
+name: Build
+
+# release.yml から呼ばれ、配布するバイナリと .sha256 を作って attestation を付ける。
+#
+# Design rationale: ビルドと署名を reusable workflow に分けるのは SLSA Build Level 3 の構成だが、
+# 守れているのは Level 2 まで。呼び出し側の release.yml と本ファイルは同じリポにあり、同じ権限で
+# 書き換えられるので、分離には形式としての意味しか無い。Level 3 と言えるようにするには、本ファイルを
+# release.yml の変更権限では書き換えられない場所 (権限を分けた共有リポなど) に置く
+# (kawaz/bump-semver の DR-0044)。
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "バイナリに埋め込む version (先頭の v は付けない)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build
+        env:
+          CGO_ENABLED: "0"
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          go build -trimpath \
+            -ldflags "-s -w -X main.version=v${VERSION}" \
+            -o "port-peeker-${GOOS}-${GOARCH}" \
+            ./cmd/port-peeker
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: port-peeker-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: port-peeker-${{ matrix.goos }}-${{ matrix.goarch }}
+
+  # 依存モジュールのコードを扱う build job に署名の権限を渡さないよう、job を分ける。
+  attest:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write      # attestation の署名に使う Sigstore の短命証明書を取る
+      attestations: write  # attestation をリポに保存する
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          merge-multiple: true
+
+      # 1 ファイルごとに <name>.sha256 を作る (`sha256sum -c <name>.sha256` で確かめられる形式)
+      - name: Generate per-file .sha256
+        run: |
+          set -euo pipefail
+          for f in port-peeker-*; do
+            sha256sum "$f" > "${f}.sha256"
+          done
+          ls -lh port-peeker-*.sha256
+
+      # user 所有の private リポでは attestation を作れず job ごと落ちるので、public の時だけ実行する。
+      - name: Attest build provenance
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest@v4
+        with:
+          subject-path: port-peeker-*
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: port-peeker-sha256
+          path: port-peeker-*.sha256
+          if-no-files-found: error

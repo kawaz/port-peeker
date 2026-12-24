@@ -43,6 +43,16 @@ PROXY Protocol v1/v2 ヘッダは接続ごとに自動検出されるため、NL
 - Linux (`/proc/net/tcp`, `/proc/net/tcp6`, `/proc/<pid>/fd`, `/proc/<pid>/comm` を読む)
 - 他人プロセスのプロセス名解決には対象プロセスと同 UID か root 権限が必要 (一般ユーザで起動した場合、自プロセス以外は `(none)` 扱いになる)
 
+## ビルド元の検証
+
+Linux (amd64, arm64) のビルド済みバイナリは [Releases](https://github.com/kawaz/port-peeker/releases) にある。v0.1.1 より後のリリースのバイナリには、このリポジトリの release workflow がどの commit からビルドしたかを示す [artifact attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations) が付いている。[GitHub CLI](https://cli.github.com/) で検証できる:
+
+```bash
+gh attestation verify port-peeker-linux-amd64 --repo kawaz/port-peeker
+```
+
+検証に通ると exit 0、改変されたファイルや attestation の無いファイルでは 0 以外を返す。証明するのはビルド元だけで、コードが安全かどうかは保証しない。
+
 ## ビルド
 
 ```sh

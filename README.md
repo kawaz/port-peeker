@@ -43,6 +43,16 @@ PROXY Protocol v1/v2 headers are auto-detected per connection, so `port-peeker` 
 - Linux (reads `/proc/net/tcp`, `/proc/net/tcp6`, `/proc/<pid>/fd`, `/proc/<pid>/comm`)
 - Resolving process names of other UIDs requires the same UID or root. When running as a regular user, processes owned by other users show up as `(none)` and `process=` matching falls back to a 503.
 
+## Verifying where a binary was built
+
+Prebuilt Linux binaries (amd64, arm64) are on the [Releases page](https://github.com/kawaz/port-peeker/releases). Binaries in releases after v0.1.1 carry an [artifact attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations) that records which commit this repository's release workflow built them from. You can verify it with the [GitHub CLI](https://cli.github.com/):
+
+```bash
+gh attestation verify port-peeker-linux-amd64 --repo kawaz/port-peeker
+```
+
+The command exits 0 when verification succeeds, and non-zero for a modified file or a file without an attestation. The attestation proves only where the binary was built, not that the code is safe.
+
 ## Build
 
 ```sh

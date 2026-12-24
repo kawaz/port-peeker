@@ -6,6 +6,8 @@ on:
     tags: ["v*"]
   pull_request:
     branches: [main]
+  # release.yml が release の前に全部のテストを通すために呼ぶ
+  workflow_call:
 
 jobs:
   test:

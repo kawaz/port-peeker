@@ -10,7 +10,14 @@ permissions:
   contents: write
 
 jobs:
+  # CI が通った commit だけを release する。
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   check-version:
+    needs: ci
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.current }}
@@ -49,42 +56,19 @@ jobs:
             echo "New version detected: v${CURRENT_VERSION}"
           fi
 
+  # ビルドと attestation は build.yml にある (分離の意味と限界もそちらに書いてある)。
   build:
     needs: check-version
     if: needs.check-version.outputs.changed == 'true'
-    strategy:
-      matrix:
-        include:
-          - goos: linux
-            goarch: amd64
-          - goos: linux
-            goarch: arm64
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    with:
+      version: ${{ needs.check-version.outputs.version }}
 
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Build
-        env:
-          CGO_ENABLED: "0"
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
-          VERSION: ${{ needs.check-version.outputs.version }}
-        run: |
-          go build -trimpath \
-            -ldflags "-s -w -X main.version=v${VERSION}" \
-            -o "port-peeker-${GOOS}-${GOARCH}" \
-            ./cmd/port-peeker
-
-      - uses: actions/upload-artifact@v5
-        with:
-          name: port-peeker-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: port-peeker-${{ matrix.goos }}-${{ matrix.goarch }}
-
+  # attestation まで終わった成果物だけを公開する (build は build.yml の attest job の成功を含む)。
   release:
     needs: [check-version, build]
     runs-on: ubuntu-latest
@@ -95,6 +79,7 @@ jobs:
         with:
           merge-multiple: true
 
+      # 成果物は全部ここで渡し、公開した後に足す step は作らない (immutable releases が有効だと通らない)。
       - name: Create release with tag
         env:
           GH_TOKEN: ${{ github.token }}
@@ -107,4 +92,4 @@ jobs:
             --title "v${VERSION}" \
             --target "$COMMIT_SHA" \
             --generate-notes \
-            port-peeker-linux-*
+            port-peeker-*
