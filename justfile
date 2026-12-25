@@ -36,7 +36,7 @@ ensure-clean:
 
 # push (ensure-clean + check + test を通してから @- を push)
 push: ensure-clean check test
-    jj bookmark set main -r @-
+    jj bookmark advance main --to @-
     jj git push --bookmark main
 
 # VERSION を bump して Release commit を push (CI が tag + GitHub Release を作成)
